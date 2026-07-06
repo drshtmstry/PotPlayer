@@ -1,0 +1,223 @@
+name: Update PotPlayer winget package
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PACKAGE_ID: Daum.PotPlayer
+  STATE_FILE: potplayer-state.json
+  URL64: https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup64.exe
+  URL32: https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup.exe
+  EXE64: PotPlayerSetup64.exe
+  RELEASENOTES: https://t1.daumcdn.net/potplayer/PotPlayer/v4/Update2/UpdateEng.html
+
+jobs:
+  update-potplayer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Check for PotPlayer updates
+        id: detect
+        run: |
+          Write-Host "POTPLAYER UPDATE CHECK"
+          Write-Host "----------------------"
+
+          # =====================================
+          # Load Previous State
+          # =====================================
+          $stateETag = ""
+          $stateLastModified = ""
+          $stateHash = ""
+          $stateVersion = ""
+          $stateProductVersion = ""
+
+          if (Test-Path $env:STATE_FILE) {
+              try {
+                  $state = Get-Content $env:STATE_FILE -Raw | ConvertFrom-Json
+                  $stateETag = $state.etag
+                  $stateLastModified = $state.lastModified
+                  $stateHash = $state.hash64
+                  $stateVersion = $state.version
+                  $stateProductVersion = $state.productVersion
+              }
+              catch {}
+          }
+
+            # =====================================
+            # HEAD Request
+            # =====================================
+            Write-Host "[1] Checking remote headers..."
+            try {
+              $response = Invoke-WebRequest `
+                -Uri $env:URL64 `
+                -Method Head `
+                -UseBasicParsing `
+                -ErrorAction Stop
+              
+              # CRITICAL FIX: Force cast to string. In pwsh, headers are returned as arrays.
+              $etag = [string]$response.Headers.ETag
+              $lastModified = [string]$response.Headers.'Last-Modified'
+              $contentLength = [string]$response.Headers.'Content-Length'
+            } catch {
+              Write-Warning "Failed to fetch headers from server. Exiting cleanly."
+              "app_changed=false" >> $env:GITHUB_OUTPUT
+              "state_changed=false" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+
+            Write-Host "--- HEADER COMPARISON ---"
+            Write-Host "Remote LastModified : '$lastModified'"
+            Write-Host "Saved LastModified  : '$stateLastModified'"
+            Write-Host "Remote ETag         : '$etag'"
+            Write-Host "Saved ETag          : '$stateETag'"
+            Write-Host "-------------------------"
+
+            # Evaluate headers. If either a valid LastModified or ETag matches, skip download.
+            $headersMatch = $false
+
+            if (-not [string]::IsNullOrWhiteSpace($lastModified) -and $lastModified -eq $stateLastModified) {
+              Write-Host "Match reason: LastModified is unchanged."
+              $headersMatch = $true
+            }
+            elseif (-not [string]::IsNullOrWhiteSpace($etag) -and $etag -eq $stateETag) {
+              Write-Host "Match reason: ETag is unchanged."
+              $headersMatch = $true
+            }
+
+            # Nothing changed -> Exit
+            if ($headersMatch) {
+              Write-Host ""
+              Write-Host "No remote changes detected."
+              "app_changed=false" >> $env:GITHUB_OUTPUT
+              "state_changed=false" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+
+            Write-Host ""
+            Write-Host "Remote file changed. Downloading..."
+
+          # =====================================
+          # Download
+          # =====================================
+          Invoke-WebRequest `
+              -Uri $env:URL64 `
+              -OutFile $env:EXE64 `
+              -TimeoutSec 300
+
+          # =====================================
+          # Read Version
+          # =====================================
+          $hash = (Get-FileHash $env:EXE64 -Algorithm SHA256).Hash.ToUpper()
+          $ver = (Get-Item $env:EXE64).VersionInfo
+
+          $fileVersion = $ver.FileVersion.Trim()
+          $productVersion = $ver.ProductVersion.Trim()
+
+          Remove-Item $env:EXE64
+
+          # =====================================
+          # Compare hash
+          # =====================================
+          if ($hash -eq $stateHash) {
+              Write-Host "Hash unchanged. File is identical, but CDN headers changed."
+              Write-Host "Triggering state update to prevent future downloads."
+
+              "app_changed=false" >> $env:GITHUB_OUTPUT
+              "state_changed=true" >> $env:GITHUB_OUTPUT
+
+              # Pass along existing version info so the state file doesn't lose it
+              "version=$stateVersion" >> $env:GITHUB_OUTPUT
+              "product_ref=$stateProductVersion" >> $env:GITHUB_OUTPUT
+              "hash64=$hash" >> $env:GITHUB_OUTPUT
+              "etag=$etag" >> $env:GITHUB_OUTPUT
+              "last_modified=$lastModified" >> $env:GITHUB_OUTPUT
+              exit 0
+          }
+
+          Write-Host "New app version detected."
+
+          "app_changed=true" >> $env:GITHUB_OUTPUT
+          "state_changed=true" >> $env:GITHUB_OUTPUT
+
+          "version=$fileVersion" >> $env:GITHUB_OUTPUT
+          "product_ref=$productVersion" >> $env:GITHUB_OUTPUT
+          "hash64=$hash" >> $env:GITHUB_OUTPUT
+          "etag=$etag" >> $env:GITHUB_OUTPUT
+          "last_modified=$lastModified" >> $env:GITHUB_OUTPUT
+
+      - name: Submit PR
+        id: submit-pr
+        if: steps.detect.outputs.app_changed == 'true'
+        uses: michidk/run-komac@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        with:
+          args: >
+            update ${{ env.PACKAGE_ID }}
+            --version ${{ steps.detect.outputs.version }}
+            --urls ${{ env.URL64 }} ${{ env.URL32 }}
+            --release-notes-url ${{ env.RELEASENOTES }}
+            --submit
+            --skip-pr-check
+
+      - name: Commit updated state
+        if: steps.detect.outputs.state_changed == 'true'
+        shell: pwsh
+        env:
+          NEW_VERSION: ${{ steps.detect.outputs.version }}
+          NEW_PROD_VER: ${{ steps.detect.outputs.product_ref }}
+          NEW_HASH: ${{ steps.detect.outputs.hash64 }}
+          NEW_ETAG: ${{ steps.detect.outputs.etag }}
+          NEW_LAST_MOD: ${{ steps.detect.outputs.last_modified }}
+        run: |
+          $history = @()
+          if (Test-Path $env:STATE_FILE) {
+              try {
+                  $oldState = Get-Content $env:STATE_FILE -Raw | ConvertFrom-Json
+                  if ($oldState.history) {
+                      $history = $oldState.history
+                  }
+              } catch {}
+          }
+
+          $newEntry = @{
+              version        = $env:NEW_VERSION
+              productVersion = $env:NEW_PROD_VER
+              hash64         = $env:NEW_HASH
+              etag           = $env:NEW_ETAG
+              lastModified   = $env:NEW_LAST_MOD
+              detectedAt     = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+          }
+
+          # Keep history mapped to last 5 entries if you want to limit file size
+          $history = @($newEntry) + $history | Select-Object -First 5
+
+          $finalState = [ordered]@{
+              version        = $env:NEW_VERSION
+              productVersion = $env:NEW_PROD_VER
+              hash64         = $env:NEW_HASH
+              etag           = $env:NEW_ETAG
+              lastModified   = $env:NEW_LAST_MOD
+              lastUpdated    = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+              history        = $history
+          }
+
+          $finalState | ConvertTo-Json -Depth 5 | Out-File $env:STATE_FILE -Encoding utf8
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add $env:STATE_FILE
+          git commit -m "chore: Update PotPlayer state to $env:NEW_VERSION"
+          git push
