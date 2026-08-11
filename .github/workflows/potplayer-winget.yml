@@ -13,6 +13,7 @@ env:
   STATE_FILE: potplayer-state.json
   URL64: https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup64.exe
   URL32: https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup.exe
+  URLARM64: https://t1.daumcdn.net/potplayer/beta/PotPlayerSetupARM64.exe
   EXE64: PotPlayerSetup64.exe
   RELEASENOTES: https://t1.daumcdn.net/potplayer/PotPlayer/v4/Update2/UpdateEng.html
 
@@ -167,7 +168,7 @@ jobs:
           args: >
             update ${{ env.PACKAGE_ID }}
             --version ${{ steps.detect.outputs.version }}
-            --urls ${{ env.URL64 }} ${{ env.URL32 }}
+            --urls ${{ env.URL64 }} ${{ env.URL32 }} ${{ env.URLARM64 }}
             --release-notes-url ${{ env.RELEASENOTES }}
             --submit
             --skip-pr-check
