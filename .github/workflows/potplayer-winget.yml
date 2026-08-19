@@ -13,7 +13,7 @@ env:
   STATE_FILE: potplayer-state.json
   URL64: https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup64.exe
   URL32: https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup.exe
-  URLARM64: https://t1.daumcdn.net/potplayer/beta/PotPlayerSetupARM64.exe
+  URLARM64: https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetupARM64.exe
   EXE64: PotPlayerSetup64.exe
   RELEASENOTES: https://t1.daumcdn.net/potplayer/PotPlayer/v4/Update2/UpdateEng.html
 
@@ -148,6 +148,18 @@ jobs:
           }
 
           Write-Host "New app version detected."
+          Write-Host "--- VERSION DETAILS ---"
+          Write-Host "Previous file version  : $stateVersion"
+          Write-Host "New file version       : $fileVersion"
+          Write-Host "Previous product ver.  : $stateProductVersion"
+          Write-Host "New product version    : $productVersion"
+          Write-Host "Previous SHA256        : $stateHash"
+          Write-Host "New SHA256             : $hash"
+          Write-Host "Previous ETag          : $stateETag"
+          Write-Host "New ETag               : $etag"
+          Write-Host "Previous LastModified  : $stateLastModified"
+          Write-Host "New LastModified       : $lastModified"
+          Write-Host "-----------------------"
 
           "app_changed=true" >> $env:GITHUB_OUTPUT
           "state_changed=true" >> $env:GITHUB_OUTPUT
