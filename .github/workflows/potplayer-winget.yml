@@ -32,12 +32,14 @@ jobs:
       - name: Check for PotPlayer updates
         id: detect
         run: |
-          Write-Host "POTPLAYER UPDATE CHECK"
-          Write-Host "----------------------"
+          Write-Host "============================================================"
+          Write-Host "                  POTPLAYER UPDATE CHECK                    "
+          Write-Host "============================================================"
 
           # =====================================
-          # Load Previous State
+          # [1/5] Load Previous State
           # =====================================
+          Write-Host "[1/5] Loading previous state..."
           $stateETag = ""
           $stateLastModified = ""
           $stateHash = ""
@@ -52,74 +54,82 @@ jobs:
                   $stateHash = $state.hash64
                   $stateVersion = $state.version
                   $stateProductVersion = $state.productVersion
+                  Write-Host "  Loaded state for version: $stateVersion"
               }
-              catch {}
+              catch {
+                  Write-Host "  Warning: Failed to parse existing state file."
+              }
+          } else {
+              Write-Host "  No previous state file found."
           }
 
-            # =====================================
-            # HEAD Request
-            # =====================================
-            Write-Host "[1] Checking remote headers..."
-            try {
+          # =====================================
+          # [2/5] Remote HEAD Request & Header Comparison
+          # =====================================
+          Write-Host ""
+          Write-Host "[2/5] Checking remote headers..."
+          try {
               $response = Invoke-WebRequest `
                 -Uri $env:URL64 `
                 -Method Head `
                 -UseBasicParsing `
                 -ErrorAction Stop
               
-              # CRITICAL FIX: Force cast to string. In pwsh, headers are returned as arrays.
+              # Force cast to string. In pwsh, headers can be returned as arrays.
               $etag = [string]$response.Headers.ETag
               $lastModified = [string]$response.Headers.'Last-Modified'
               $contentLength = [string]$response.Headers.'Content-Length'
-            } catch {
-              Write-Warning "Failed to fetch headers from server. Exiting cleanly."
+          } catch {
+              Write-Warning "[WARN] Failed to fetch headers from server. Exiting cleanly."
               "app_changed=false" >> $env:GITHUB_OUTPUT
               "state_changed=false" >> $env:GITHUB_OUTPUT
               exit 0
-            }
+          }
 
-            Write-Host "--- HEADER COMPARISON ---"
-            Write-Host "Remote LastModified : '$lastModified'"
-            Write-Host "Saved LastModified  : '$stateLastModified'"
-            Write-Host "Remote ETag         : '$etag'"
-            Write-Host "Saved ETag          : '$stateETag'"
-            Write-Host "-------------------------"
+          Write-Host "------------------- HEADER COMPARISON ----------------------"
+          Write-Host "  Remote LastModified       : $lastModified"
+          Write-Host "  Saved LastModified        : $stateLastModified"
+          Write-Host "  Remote ETag               : $etag"
+          Write-Host "  Saved ETag                : $stateETag"
+          Write-Host "------------------------------------------------------------"
 
-            # Evaluate headers. If either a valid LastModified or ETag matches, skip download.
-            $headersMatch = $false
+          # Evaluate headers. If either a valid LastModified or ETag matches, skip download.
+          $headersMatch = $false
 
-            if (-not [string]::IsNullOrWhiteSpace($lastModified) -and $lastModified -eq $stateLastModified) {
-              Write-Host "Match reason: LastModified is unchanged."
-              $headersMatch = $true
-            }
-            elseif (-not [string]::IsNullOrWhiteSpace($etag) -and $etag -eq $stateETag) {
-              Write-Host "Match reason: ETag is unchanged."
-              $headersMatch = $true
-            }
+          if (-not [string]::IsNullOrWhiteSpace($lastModified) -and $lastModified -eq $stateLastModified) {
+            Write-Host "[MATCH] LastModified header is unchanged."
+            $headersMatch = $true
+          }
+          elseif (-not [string]::IsNullOrWhiteSpace($etag) -and $etag -eq $stateETag) {
+            Write-Host "[MATCH] ETag header is unchanged."
+            $headersMatch = $true
+          }
 
-            # Nothing changed -> Exit
-            if ($headersMatch) {
-              Write-Host ""
-              Write-Host "No remote changes detected."
-              "app_changed=false" >> $env:GITHUB_OUTPUT
-              "state_changed=false" >> $env:GITHUB_OUTPUT
-              exit 0
-            }
-
+          # Nothing changed -> Exit
+          if ($headersMatch) {
             Write-Host ""
-            Write-Host "Remote file changed. Downloading..."
+            Write-Host "[INFO] No remote changes detected. Exiting."
+            "app_changed=false" >> $env:GITHUB_OUTPUT
+            "state_changed=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
 
           # =====================================
-          # Download
+          # [3/5] Download Installer
           # =====================================
+          Write-Host ""
+          Write-Host "[3/5] Remote headers changed. Downloading installer..."
           Invoke-WebRequest `
-              -Uri $env:URL64 `
-              -OutFile $env:EXE64 `
-              -TimeoutSec 300
+            -Uri $env:URL64 `
+            -OutFile $env:EXE64 `
+            -TimeoutSec 300
+          Write-Host "  Download complete: $env:EXE64"
 
           # =====================================
-          # Read Version
+          # [4/5] Read Version & Compute Hash
           # =====================================
+          Write-Host ""
+          Write-Host "[4/5] Reading installer version details and computing SHA256..."
           $hash = (Get-FileHash $env:EXE64 -Algorithm SHA256).Hash.ToUpper()
           $ver = (Get-Item $env:EXE64).VersionInfo
 
@@ -129,11 +139,14 @@ jobs:
           Remove-Item $env:EXE64
 
           # =====================================
-          # Compare hash
+          # [5/5] Compare Hash & Version Details
           # =====================================
+          Write-Host ""
+          Write-Host "[5/5] Comparing installer details against saved state..."
           if ($hash -eq $stateHash) {
-              Write-Host "Hash unchanged. File is identical, but CDN headers changed."
-              Write-Host "Triggering state update to prevent future downloads."
+              Write-Host "[MATCH] SHA256 hash unchanged ($hash)."
+              Write-Host "  File binary is identical, but CDN headers changed."
+              Write-Host "  Triggering state update to record new headers and prevent future downloads."
 
               "app_changed=false" >> $env:GITHUB_OUTPUT
               "state_changed=true" >> $env:GITHUB_OUTPUT
@@ -147,19 +160,20 @@ jobs:
               exit 0
           }
 
-          Write-Host "New app version detected."
-          Write-Host "--- VERSION DETAILS ---"
-          Write-Host "Previous file version  : $stateVersion"
-          Write-Host "New file version       : $fileVersion"
-          Write-Host "Previous product ver.  : $stateProductVersion"
-          Write-Host "New product version    : $productVersion"
-          Write-Host "Previous SHA256        : $stateHash"
-          Write-Host "New SHA256             : $hash"
-          Write-Host "Previous ETag          : $stateETag"
-          Write-Host "New ETag               : $etag"
-          Write-Host "Previous LastModified  : $stateLastModified"
-          Write-Host "New LastModified       : $lastModified"
-          Write-Host "-----------------------"
+          Write-Host "------------------- VERSION DETAILS ------------------------"
+          Write-Host "  Previous File Version     : $stateVersion"
+          Write-Host "  New File Version          : $fileVersion"
+          Write-Host "  Previous Product Version  : $stateProductVersion"
+          Write-Host "  New Product Version       : $productVersion"
+          Write-Host "  Previous SHA256           : $stateHash"
+          Write-Host "  New SHA256                : $hash"
+          Write-Host "  Previous ETag             : $stateETag"
+          Write-Host "  New ETag                  : $etag"
+          Write-Host "  Previous LastModified     : $stateLastModified"
+          Write-Host "  New LastModified          : $lastModified"
+          Write-Host "------------------------------------------------------------"
+
+          Write-Host "[UPDATE] New version detected ($fileVersion). Triggering PR submission."
 
           "app_changed=true" >> $env:GITHUB_OUTPUT
           "state_changed=true" >> $env:GITHUB_OUTPUT
@@ -195,6 +209,11 @@ jobs:
           NEW_ETAG: ${{ steps.detect.outputs.etag }}
           NEW_LAST_MOD: ${{ steps.detect.outputs.last_modified }}
         run: |
+          Write-Host "============================================================"
+          Write-Host "                    COMMIT UPDATED STATE                    "
+          Write-Host "============================================================"
+
+          Write-Host "[1/2] Updating state file ($env:STATE_FILE)..."
           $history = @()
           if (Test-Path $env:STATE_FILE) {
               try {
@@ -228,9 +247,13 @@ jobs:
           }
 
           $finalState | ConvertTo-Json -Depth 5 | Out-File $env:STATE_FILE -Encoding utf8
+          Write-Host "  State updated with version: $env:NEW_VERSION"
 
+          Write-Host ""
+          Write-Host "[2/2] Committing and pushing state update..."
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add $env:STATE_FILE
           git commit -m "chore: Update PotPlayer state to $env:NEW_VERSION"
           git push
+          Write-Host "[SUCCESS] State successfully updated and pushed."
