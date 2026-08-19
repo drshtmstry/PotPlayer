@@ -1,8 +1,16 @@
 {
-  "version": "26.07.01.0",
-  "productVersion": "1.7.22982.0",
-  "hash64": "7E70DE32CFB6B3F9E02BA95E74ED782D3927A5A0B5F8BB2AC744E623A903621A",
+  "version": "26.08.19.0",
+  "productVersion": "1.7.23118.0",
+  "hash64": "987EF86D0E644E047781B62ABBBE6F977F6B14DD54C2BD50930409DA634DEC46",
   "etag": "",
-  "lastModified": "Wed, 01 Jul 2026 04:27:34 GMT",
-  "lastUpdated": "2026-07-02 14:02:59",
+  "lastModified": "Wed, 19 Aug 2026 01:27:34 GMT",
+  "lastUpdated": "2026-08-19 01:44:58",
+  "history": {
+    "productVersion": "1.7.23118.0",
+    "version": "26.08.19.0",
+    "detectedAt": "2026-08-19 01:44:58",
+    "lastModified": "Wed, 19 Aug 2026 01:27:34 GMT",
+    "etag": "",
+    "hash64": "987EF86D0E644E047781B62ABBBE6F977F6B14DD54C2BD50930409DA634DEC46"
+  }
 }
