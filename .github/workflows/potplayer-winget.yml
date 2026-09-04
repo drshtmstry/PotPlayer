@@ -5,6 +5,11 @@ on:
     - cron: "0 */12 * * *"
   workflow_dispatch:
 
+# Prevent concurrent runs from colliding on git push or PR submission
+concurrency:
+  group: potplayer-winget
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -28,6 +33,8 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Check for PotPlayer updates
         id: detect
@@ -209,11 +216,30 @@ jobs:
           NEW_ETAG: ${{ steps.detect.outputs.etag }}
           NEW_LAST_MOD: ${{ steps.detect.outputs.last_modified }}
         run: |
+          $PSNativeCommandUseErrorActionPreference = $false
           Write-Host "============================================================"
           Write-Host "                    COMMIT UPDATED STATE                    "
           Write-Host "============================================================"
 
-          Write-Host "[1/2] Updating state file ($env:STATE_FILE)..."
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          Write-Host "[1/3] Syncing latest commits from remote main..."
+          git pull --rebase origin main
+
+          # Check if remote main already has this exact update from another run
+          if (Test-Path $env:STATE_FILE) {
+              try {
+                  $currentState = Get-Content $env:STATE_FILE -Raw | ConvertFrom-Json
+                  if ($currentState.hash64 -eq $env:NEW_HASH -and $currentState.lastModified -eq $env:NEW_LAST_MOD) {
+                      Write-Host "[INFO] State file is already up to date on main. No commit needed."
+                      exit 0
+                  }
+              } catch {}
+          }
+
+          Write-Host ""
+          Write-Host "[2/3] Updating state file ($env:STATE_FILE)..."
           $history = @()
           if (Test-Path $env:STATE_FILE) {
               try {
@@ -224,7 +250,7 @@ jobs:
               } catch {}
           }
 
-          $newEntry = @{
+          $newEntry = [ordered]@{
               version        = $env:NEW_VERSION
               productVersion = $env:NEW_PROD_VER
               hash64         = $env:NEW_HASH
@@ -233,7 +259,7 @@ jobs:
               detectedAt     = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
           }
 
-          # Keep history mapped to last 5 entries if you want to limit file size
+          # Keep history mapped to last 5 entries
           $history = @($newEntry) + $history | Select-Object -First 5
 
           $finalState = [ordered]@{
@@ -246,14 +272,57 @@ jobs:
               history        = $history
           }
 
-          $finalState | ConvertTo-Json -Depth 5 | Out-File $env:STATE_FILE -Encoding utf8
+          # Write UTF8 without BOM so Git diffs stay clean
+          $json = $finalState | ConvertTo-Json -Depth 5
+          [System.IO.File]::WriteAllText($env:STATE_FILE, $json, [System.Text.Encoding]::UTF8)
           Write-Host "  State updated with version: $env:NEW_VERSION"
 
           Write-Host ""
-          Write-Host "[2/2] Committing and pushing state update..."
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          Write-Host "[3/3] Committing and pushing state update..."
           git add $env:STATE_FILE
+
+          # Only commit if there are genuine staged differences
+          $status = git status --porcelain
+          if ([string]::IsNullOrWhiteSpace($status)) {
+              Write-Host "[INFO] No changes to commit in state file. Skipping push."
+              exit 0
+          }
+
           git commit -m "chore: Update PotPlayer state to $env:NEW_VERSION"
-          git push
+
+          # Push retry loop
+          $pushed = $false
+          for ($i = 1; $i -le 5; $i++) {
+              Write-Host "Push attempt $i of 5..."
+              git push origin main
+              if ($LASTEXITCODE -eq 0) {
+                  $pushed = $true
+                  break
+              }
+
+              Write-Warning "Push failed. Checking if remote was updated concurrently..."
+              git fetch origin main
+              try {
+                  $remoteState = git show "origin/main:$($env:STATE_FILE)" | ConvertFrom-Json
+                  if ($remoteState.hash64 -eq $env:NEW_HASH -and $remoteState.lastModified -eq $env:NEW_LAST_MOD) {
+                      Write-Host "[INFO] Remote main already has the updated state. Push not needed."
+                      git reset --hard origin/main
+                      $pushed = $true
+                      break
+                  }
+              } catch {}
+
+              # Attempt rebase in case remote had an unrelated commit
+              git pull --rebase origin main
+              if ($LASTEXITCODE -ne 0) {
+                  git rebase --abort
+              }
+              Start-Sleep -Seconds 2
+          }
+
+          if (-not $pushed) {
+              Write-Error "Failed to push state file after 5 attempts."
+              exit 1
+          }
+
           Write-Host "[SUCCESS] State successfully updated and pushed."

@@ -8,43 +8,43 @@
   "history": [
     {
       "version": "26.08.19.0",
-      "detectedAt": "2026-09-02 04:13:12",
-      "lastModified": "Wed, 02 Sep 2026 03:55:40 GMT",
+      "productVersion": "1.7.23118.0",
       "hash64": "4B9833ADF53B78C2149FE13DD67F2504BF39EE30B45C03F09E5F2C25E43F9CFE",
       "etag": "",
-      "productVersion": "1.7.23118.0"
+      "lastModified": "Wed, 02 Sep 2026 03:55:40 GMT",
+      "detectedAt": "2026-09-02 04:13:12"
     },
     {
-      "lastModified": "Tue, 25 Aug 2026 00:55:49 GMT",
-      "detectedAt": "2026-08-25 01:44:24",
-      "hash64": "806EEBDCC45848AF11445913BE6EC5C40F5B47EE37154FAE621661C2410773B6",
-      "productVersion": "1.7.23118.0",
-      "etag": "",
-      "version": "26.08.19.0"
-    },
-    {
-      "productVersion": "1.7.23118.0",
       "version": "26.08.19.0",
-      "lastModified": "Fri, 21 Aug 2026 06:13:57 GMT",
+      "productVersion": "1.7.23118.0",
+      "hash64": "806EEBDCC45848AF11445913BE6EC5C40F5B47EE37154FAE621661C2410773B6",
       "etag": "",
+      "lastModified": "Tue, 25 Aug 2026 00:55:49 GMT",
+      "detectedAt": "2026-08-25 01:44:24"
+    },
+    {
+      "version": "26.08.19.0",
+      "productVersion": "1.7.23118.0",
       "hash64": "969390A15DDBAB797FB5A945ACD39F16EF639E92ED494B7EF5FBFCC6E155B023",
+      "etag": "",
+      "lastModified": "Fri, 21 Aug 2026 06:13:57 GMT",
       "detectedAt": "2026-08-21 13:02:29"
     },
     {
+      "version": "26.08.19.0",
       "productVersion": "1.7.23118.0",
-      "etag": "",
-      "detectedAt": "2026-08-20 13:04:06",
       "hash64": "D1E11991D032FEFC4395B261747E313EF99124E399EDB8E8D38D665DD3AB8BF0",
+      "etag": "",
       "lastModified": "Thu, 20 Aug 2026 06:30:27 GMT",
-      "version": "26.08.19.0"
+      "detectedAt": "2026-08-20 13:04:06"
     },
     {
       "version": "26.08.19.0",
       "productVersion": "1.7.23118.0",
-      "detectedAt": "2026-08-20 01:43:52",
-      "lastModified": "Thu, 20 Aug 2026 00:49:12 GMT",
       "hash64": "A17C1ED88F7C20885E4165535F995CCEDD936411D5E852FEEA1420E69A42EC80",
-      "etag": ""
+      "etag": "",
+      "lastModified": "Thu, 20 Aug 2026 00:49:12 GMT",
+      "detectedAt": "2026-08-20 01:43:52"
     }
   ]
 }
