@@ -1,11 +1,19 @@
 ﻿{
   "version": "26.10.21.0",
   "productVersion": "1.7.23159.0",
-  "hash64": "28890593EA6B1156CA93CD79622FCE4E8C1740BFDBE6EE907E3190EC7C3F51D3",
+  "hash64": "5AE66C53FB42A4E160BB223D959996B2C0C59460FF4D14AE3109F9329E091993",
   "etag": "",
-  "lastModified": "Fri, 23 Oct 2026 07:12:46 GMT",
-  "lastUpdated": "2026-10-23 16:55:03",
+  "lastModified": "Mon, 26 Oct 2026 02:15:36 GMT",
+  "lastUpdated": "2026-10-26 04:27:51",
   "history": [
+    {
+      "version": "26.10.21.0",
+      "productVersion": "1.7.23159.0",
+      "hash64": "5AE66C53FB42A4E160BB223D959996B2C0C59460FF4D14AE3109F9329E091993",
+      "etag": "",
+      "lastModified": "Mon, 26 Oct 2026 02:15:36 GMT",
+      "detectedAt": "2026-10-26 04:27:51"
+    },
     {
       "version": "26.10.21.0",
       "productVersion": "1.7.23159.0",
@@ -37,14 +45,6 @@
       "etag": "",
       "lastModified": "Wed, 02 Sep 2026 03:55:40 GMT",
       "detectedAt": "2026-09-02 04:13:12"
-    },
-    {
-      "version": "26.08.19.0",
-      "productVersion": "1.7.23118.0",
-      "hash64": "806EEBDCC45848AF11445913BE6EC5C40F5B47EE37154FAE621661C2410773B6",
-      "etag": "",
-      "lastModified": "Tue, 25 Aug 2026 00:55:49 GMT",
-      "detectedAt": "2026-08-25 01:44:24"
     }
   ]
 }
