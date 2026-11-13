@@ -2,7 +2,7 @@ name: Update PotPlayer winget package
 
 on:
   schedule:
-    - cron: "0 */12 * * *"
+    - cron: '30 12 * * *'
   workflow_dispatch:
 
 # Prevent concurrent runs from colliding on git push or PR submission
