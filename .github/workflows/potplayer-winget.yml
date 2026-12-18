@@ -56,8 +56,8 @@ jobs:
             exit 0
           fi
 
-          etag=$(printf '%s\n' "$headers" | grep -i '^etag:' | tail -n1 | sed -E 's/^[^:]+:[[:space:]]*//; s/\r$//')
-          last_modified=$(printf '%s\n' "$headers" | grep -i '^last-modified:' | tail -n1 | sed -E 's/^[^:]+:[[:space:]]*//; s/\r$//')
+          etag=$(printf '%s\n' "$headers" | grep -i '^etag:' | tail -n1 | sed -E 's/^[^:]+:[[:space:]]*//; s/\r$//' || true)
+          last_modified=$(printf '%s\n' "$headers" | grep -i '^last-modified:' | tail -n1 | sed -E 's/^[^:]+:[[:space:]]*//; s/\r$//' || true)
 
           echo "  Remote LastModified : $last_modified"
           echo "  Saved LastModified  : $state_last_modified"
