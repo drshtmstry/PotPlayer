@@ -23,7 +23,59 @@ env:
   RELEASENOTES: https://t1.daumcdn.net/potplayer/PotPlayer/v4/Update2/UpdateEng.html
 
 jobs:
+  check-headers:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      headers_changed: ${{ steps.check.outputs.headers_changed }}
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Check remote headers
+        id: check
+        shell: bash
+        run: |
+          echo "============================================================"
+          echo "                  POTPLAYER HEADER CHECK                    "
+          echo "============================================================"
+
+          state_etag=""
+          state_last_modified=""
+          if [ -f "$STATE_FILE" ]; then
+            state_etag=$(jq -r '.etag // ""' "$STATE_FILE" 2>/dev/null || true)
+            state_last_modified=$(jq -r '.lastModified // ""' "$STATE_FILE" 2>/dev/null || true)
+          fi
+
+          if ! headers=$(curl -sI --fail "$URL64"); then
+            echo "::warning::Failed to fetch headers from server. Exiting cleanly."
+            echo "headers_changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          etag=$(printf '%s\n' "$headers" | grep -i '^etag:' | tail -n1 | sed -E 's/^[^:]+:[[:space:]]*//; s/\r$//')
+          last_modified=$(printf '%s\n' "$headers" | grep -i '^last-modified:' | tail -n1 | sed -E 's/^[^:]+:[[:space:]]*//; s/\r$//')
+
+          echo "  Remote LastModified : $last_modified"
+          echo "  Saved LastModified  : $state_last_modified"
+          echo "  Remote ETag         : $etag"
+          echo "  Saved ETag          : $state_etag"
+
+          if { [ -n "$last_modified" ] && [ "$last_modified" = "$state_last_modified" ]; } || \
+             { [ -n "$etag" ] && [ "$etag" = "$state_etag" ]; }; then
+            echo "[MATCH] Headers unchanged. Skipping Windows job."
+            echo "headers_changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "[CHANGE] Remote headers changed. Triggering Windows job."
+            echo "headers_changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
   update-potplayer:
+    needs: check-headers
+    if: needs.check-headers.outputs.headers_changed == 'true'
     runs-on: windows-latest
     defaults:
       run:
