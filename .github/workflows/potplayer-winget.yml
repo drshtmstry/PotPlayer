@@ -86,7 +86,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Check for PotPlayer updates
         id: detect
@@ -243,8 +243,8 @@ jobs:
           "etag=$etag" >> $env:GITHUB_OUTPUT
           "last_modified=$lastModified" >> $env:GITHUB_OUTPUT
 
-      - name: Submit PR
-        id: submit-pr
+      - name: Generate manifests
+        id: generate-manifests
         if: steps.detect.outputs.app_changed == 'true'
         uses: michidk/run-komac@v2
         env:
@@ -255,13 +255,33 @@ jobs:
             --version ${{ steps.detect.outputs.version }}
             --urls ${{ env.URL64 }} ${{ env.URL32 }} ${{ env.URLARM64 }}
             --release-notes-url ${{ env.RELEASENOTES }}
-            --submit
             --skip-pr-check
+            --output .
+            --exit
+
+      - name: Extract and inject release notes
+        id: inject-notes
+        if: steps.detect.outputs.app_changed == 'true'
+        shell: pwsh
+        run: |
+          & ./.github/scripts/inject-release-notes.ps1 `
+            -Version "${{ steps.detect.outputs.version }}" `
+            -ReleaseNotesUrl "${{ env.RELEASENOTES }}" `
+            -ManifestsRoot "./manifests"
+
+      - name: Submit PR
+        id: submit-pr
+        if: steps.detect.outputs.app_changed == 'true'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: komac submit "${{ steps.inject-notes.outputs.manifest_dir }}" --yes
 
       - name: Commit updated state
         if: steps.detect.outputs.state_changed == 'true'
         shell: pwsh
         env:
+          APP_CHANGED: ${{ steps.detect.outputs.app_changed }}
           NEW_VERSION: ${{ steps.detect.outputs.version }}
           NEW_PROD_VER: ${{ steps.detect.outputs.product_ref }}
           NEW_HASH: ${{ steps.detect.outputs.hash64 }}
@@ -277,13 +297,13 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
           Write-Host "[1/3] Syncing latest commits from remote main..."
-          git pull --rebase origin main
+          git pull --rebase --autostash origin main
 
           # Check if remote main already has this exact update from another run
           if (Test-Path $env:STATE_FILE) {
               try {
                   $currentState = Get-Content $env:STATE_FILE -Raw | ConvertFrom-Json
-                  if ($currentState.hash64 -eq $env:NEW_HASH -and $currentState.lastModified -eq $env:NEW_LAST_MOD) {
+                  if ($currentState.hash64 -eq $env:NEW_HASH -and $currentState.lastModified -eq $env:NEW_LAST_MOD -and $env:APP_CHANGED -ne 'true') {
                       Write-Host "[INFO] State file is already up to date on main. No commit needed."
                       exit 0
                   }
@@ -332,15 +352,24 @@ jobs:
           Write-Host ""
           Write-Host "[3/3] Committing and pushing state update..."
           git add $env:STATE_FILE
+          if ($env:APP_CHANGED -eq 'true' -and (Test-Path 'manifests')) {
+              git add manifests
+              Write-Host "  Staged manifests/ directory."
+          }
 
           # Only commit if there are genuine staged differences
           $status = git status --porcelain
           if ([string]::IsNullOrWhiteSpace($status)) {
-              Write-Host "[INFO] No changes to commit in state file. Skipping push."
+              Write-Host "[INFO] No changes to commit. Skipping push."
               exit 0
           }
 
-          git commit -m "chore: Update PotPlayer state to $env:NEW_VERSION"
+          $commitMsg = if ($env:APP_CHANGED -eq 'true') {
+              "chore: Update PotPlayer state and manifests to $env:NEW_VERSION"
+          } else {
+              "chore: Update PotPlayer state to $env:NEW_VERSION"
+          }
+          git commit -m $commitMsg
 
           # Push retry loop
           $pushed = $false
